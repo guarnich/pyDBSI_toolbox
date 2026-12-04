@@ -77,11 +77,16 @@ def build_parser():
                         help="Non-restricted centroid of the 2-ISO fallback (single-shell "
                              "protocols), um^2/ms. Default 1.5 with the default thresholds.")
     parser.add_argument("--noise-channels", type=float, dest="noise_channels", default=None,
-                        help="EFFECTIVE number of receiver channels L of the magnitude noise, for "
-                             "the noise-floor correction. Default 1 = Rician (adaptive combine, "
-                             "SENSE). Sum of squares (often with GRAPPA) gives L > 1. Not the number "
-                             "of coil elements: estimate it from the data (high-b CSF floor against "
-                             "the noise map); it may be non-integer. Fixed by --protocol-calibration.")
+                        help="Effective number of channels L of the magnitude noise, for the "
+                             "noise-floor correction. It depends on HOW the coil channels are "
+                             "combined, not on how many there are. Default 1 = Rician: adaptive/"
+                             "optimal combine or SENSE, with any number of coil elements and with "
+                             "or without acceleration (e.g. GRAPPA 2 + adaptive combine is L = 1). "
+                             "Only a sum-of-squares combination gives L > 1, an effective value "
+                             "(typically 1-4 even with 32 elements, possibly non-integer) to "
+                             "estimate from the data. Check the DICOM first (dcm2niix JSON field "
+                             "CoilCombinationMethod). One value per protocol; fixed by "
+                             "--protocol-calibration.")
     parser.add_argument("--min-weight-fraction", type=float, dest="min_weight_fraction", default=None,
                         help=f"Stage A direction-selection threshold. Default: {_D['min_weight_fraction']}.")
     parser.add_argument("--fiber-detection-threshold", type=float,

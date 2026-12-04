@@ -1838,14 +1838,18 @@ class DBSI_Adaptive:
         protocols). Default 1.5e-3 with the default thresholds; required for a
         2-ISO fit with other thresholds.
     noise_channels : float
-        EFFECTIVE number of receiver channels L of the magnitude noise (v1.13.0),
-        used by the noise-floor correction. 1 (default) = Rician: adaptive-combine
-        or SENSE reconstructions, and every fit before v1.13.0. Sum-of-squares
-        combination (common with GRAPPA) gives a non-central chi floor with L > 1.
-        L is NOT the number of coil elements: correlated channels and GRAPPA make
-        the effective L much smaller (typically 1-4 for a 32-channel coil), and
-        it may be non-integer. Estimate it from the data, e.g. from the high-b
-        floor of pure CSF against the noise map. Fixed by a protocol calibration.
+        Effective number of channels L of the magnitude noise (v1.13.0), used by
+        the noise-floor correction. It depends on HOW the coil channels are
+        combined, not on how many there are. 1 (default) = Rician: adaptive /
+        optimal combine or SENSE, for any number of coil elements and with or
+        without acceleration (GRAPPA + adaptive combine is still L = 1; GRAPPA
+        only makes sigma vary in space, which the noise map already handles).
+        Only a sum-of-squares combination gives a non-central chi floor with
+        L > 1: an EFFECTIVE value, much smaller than the number of elements
+        (typically 1-4 for a 32-channel coil) and possibly non-integer, to be
+        estimated from the data. Read the coil combination from the DICOM
+        first (dcm2niix JSON: CoilCombinationMethod). One value per protocol;
+        fixed by a protocol calibration.
 
     """
 

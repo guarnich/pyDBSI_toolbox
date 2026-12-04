@@ -58,18 +58,23 @@ requires the noise map of the same MP-PCA denoising (Veraart et al. 2016; Corder
 2019), with any intensity scaling applied to the DWI after denoising (e.g. N4 bias correction)
 applied to the noise map as well.
 
-**Multi-channel magnitude (`--noise-channels`).** The Rice distribution holds for a magnitude
-reconstructed as one complex channel (adaptive combine, SENSE). When the coil channels are
-combined by sum of squares, common with GRAPPA, the magnitude follows a non-central χ
-distribution with L effective channels, whose floor is higher (1.88σ at L = 2, 2.35σ at L = 3,
-against 1.25σ) (Constantinides et al. 1997; Aja-Fernández & Vegas-Sánchez-Ferrero 2016).
-`--noise-channels L` inverts that mean instead; the default L = 1 is the Rician case and gives
-exactly the same fit as before. L is the **effective** number of channels, not the number of
-coil elements: channel correlation and GRAPPA make it much smaller (typically 1–4 with a
-32-channel coil), and it may be non-integer. Estimate it from the data, for instance from the
-mean signal of pure CSF at the highest b-values (pure noise there) divided by the noise map. The
-setting matters where the signal approaches the floor: strong diffusion weighting (b ≥ 4000) or
-low SNR. A protocol calibration records L and imposes it on every fit.
+**Multi-channel magnitude (`--noise-channels`).** L describes how the coil channels were
+combined into the magnitude image, not how many there are. When they are summed as complex
+signals before taking the magnitude (adaptive or optimal combine, SENSE), the magnitude is
+Rician and L = 1, whatever the number of coil elements and with or without acceleration:
+GRAPPA 2 with adaptive combine is L = 1, since GRAPPA only makes σ vary in space, which the
+voxel-wise noise map already accounts for. When the channels are combined by sum of squares,
+the magnitude follows a non-central χ distribution whose floor is higher (1.88σ at L = 2,
+2.35σ at L = 3, against 1.25σ) (Constantinides et al. 1997; Aja-Fernández & Vegas-Sánchez-Ferrero
+2016). `--noise-channels L` inverts that mean instead; the default L = 1 gives exactly the same
+fit as before. With sum of squares L is an **effective** value: channel correlation and GRAPPA
+make it much smaller than the number of elements (typically 1–4 with a 32-channel coil), and it
+may be non-integer. Read the combination method from the DICOM first (`CoilCombinationMethod` in
+the dcm2niix JSON); estimate L only for sum of squares, for instance from the mean signal of
+pure CSF at the highest b-values divided by the noise map (this ratio also absorbs any error in
+the noise map, so it cannot tell L from an underestimated σ). The setting matters where the
+signal approaches the floor: strong diffusion weighting (b ≥ 4000) or low SNR. L must be one
+value per protocol: a protocol calibration records it and imposes it on every fit.
 
 ## Quick start
 

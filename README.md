@@ -1,4 +1,4 @@
-# pyDBSI Toolbox — v1.12.0
+# pyDBSI Toolbox — v1.13.0
 
 **Diffusion Basis Spectrum Imaging (DBSI): adaptive implementation with Numba acceleration**
 

@@ -58,6 +58,19 @@ requires the noise map of the same MP-PCA denoising (Veraart et al. 2016; Corder
 2019), with any intensity scaling applied to the DWI after denoising (e.g. N4 bias correction)
 applied to the noise map as well.
 
+**Multi-channel magnitude (`--noise-channels`).** The Rice distribution holds for a magnitude
+reconstructed as one complex channel (adaptive combine, SENSE). When the coil channels are
+combined by sum of squares, common with GRAPPA, the magnitude follows a non-central χ
+distribution with L effective channels, whose floor is higher (1.88σ at L = 2, 2.35σ at L = 3,
+against 1.25σ) (Constantinides et al. 1997; Aja-Fernández & Vegas-Sánchez-Ferrero 2016).
+`--noise-channels L` inverts that mean instead; the default L = 1 is the Rician case and gives
+exactly the same fit as before. L is the **effective** number of channels, not the number of
+coil elements: channel correlation and GRAPPA make it much smaller (typically 1–4 with a
+32-channel coil), and it may be non-integer. Estimate it from the data, for instance from the
+mean signal of pure CSF at the highest b-values (pure noise there) divided by the noise map. The
+setting matters where the signal approaches the floor: strong diffusion weighting (b ≥ 4000) or
+low SNR. A protocol calibration records L and imposes it on every fit.
+
 ## Quick start
 
 ## Installation
@@ -166,4 +179,8 @@ model = DBSI_Adaptive.from_calibration('P3_calibration.json')      # every acqui
 7. Koay CG, Özarslan E, Basser PJ (2009). A signal transformational framework for breaking the
    noise floor and its applications in MRI. *Journal of Magnetic Resonance*, 197(2), 108–119.
 8. Cordero-Grande L, Christiaens D, Hutter J, Price AN, Hajnal JV. Complex diffusion-weighted image estimation via       matrix recovery under general noise models. *NeuroImage* 2019;200:391–404   
+9. Constantinides CD, Atalar E, McVeigh ER (1997). Signal-to-noise measurements in magnitude images
+   from NMR phased arrays. *Magnetic Resonance in Medicine* 38(5):852–857.
+10. Aja-Fernández S, Vegas-Sánchez-Ferrero G (2016). *Statistical Analysis of Noise in MRI: Modeling,
+    Filtering and Estimation.* Springer, Cham.
 

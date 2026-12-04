@@ -22,6 +22,8 @@ _DICTIONARY_OPTS = ('n_ad', 'n_rd', 'anisotropy_ratio')
 # v1.10.0: compartment classes, given in um^2/ms on the command line (the unit of the
 # literature) and passed to the model in mm^2/s. Fixed by a protocol calibration.
 _ISO_CLASS_OPTS = ('iso_thresholds', 'iso_centroids', 'iso_centroid_nrf')
+# v1.13.0: the noise model the lambdas were calibrated under. Fixed by a protocol calibration.
+_NOISE_OPTS = ('noise_channels',)
 
 
 def build_parser():
@@ -74,6 +76,12 @@ def build_parser():
     parser.add_argument("--iso-centroid-nrf", type=float, dest="iso_centroid_nrf", default=None,
                         help="Non-restricted centroid of the 2-ISO fallback (single-shell "
                              "protocols), um^2/ms. Default 1.5 with the default thresholds.")
+    parser.add_argument("--noise-channels", type=float, dest="noise_channels", default=None,
+                        help="EFFECTIVE number of receiver channels L of the magnitude noise, for "
+                             "the noise-floor correction. Default 1 = Rician (adaptive combine, "
+                             "SENSE). Sum of squares (often with GRAPPA) gives L > 1. Not the number "
+                             "of coil elements: estimate it from the data (high-b CSF floor against "
+                             "the noise map); it may be non-integer. Fixed by --protocol-calibration.")
     parser.add_argument("--min-weight-fraction", type=float, dest="min_weight_fraction", default=None,
                         help=f"Stage A direction-selection threshold. Default: {_D['min_weight_fraction']}.")
     parser.add_argument("--fiber-detection-threshold", type=float,
@@ -160,7 +168,7 @@ def main():
     args = parser.parse_args()
     if args.protocol_calibration:
         _fissati = [k for k in ('n_iso', 'lambda_aniso', 'lambda_iso', 'n_dirs') + _DICTIONARY_OPTS
-                    + _ISO_CLASS_OPTS if getattr(args, k) is not None]
+                    + _ISO_CLASS_OPTS + _NOISE_OPTS if getattr(args, k) is not None]
         if _fissati:
             parser.error(f"--protocol-calibration already fixes {_fissati}: do not pass them")
     elif args.skip_calibration and (args.lambda_aniso is None or args.lambda_iso is None):
@@ -243,9 +251,9 @@ def model_kwargs(args):
     opt = ('min_weight_fraction', 'target_angular_resolution_deg', 'fiber_detection_threshold',
            'crossing_ff_kappa', 'two_vs_one_threshold')
     if not args.protocol_calibration:
-        opt = opt + ('n_iso', 'lambda_aniso', 'lambda_iso', 'n_dirs') + _DICTIONARY_OPTS
+        opt = opt + ('n_iso', 'lambda_aniso', 'lambda_iso', 'n_dirs') + _DICTIONARY_OPTS + _NOISE_OPTS
     for k in opt:
-        if getattr(args, k) is not None:
+        if getattr(args, k, None) is not None:
             kw[k] = getattr(args, k)
     if not args.protocol_calibration:
         for k in _ISO_CLASS_OPTS:

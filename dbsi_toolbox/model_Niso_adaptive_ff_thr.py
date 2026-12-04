@@ -171,21 +171,48 @@ def _rician_mean(a):
     return np.sqrt(np.pi / 2) * ((1 + 2 * x) * i0e(x) + 2 * x * i1e(x))
 
 
+def _ncchi_mean(a, L=1):
+    """E[M]/sigma of a magnitude combined from L receiver channels by sum of squares
+    (non-central chi with 2L degrees of freedom), a = A/sigma, sigma = the noise of
+    ONE channel, i.e. the spread of M around its mean at high SNR, which is what
+    MP-PCA measures. L = 1 is the Rician case and returns `_rician_mean` exactly.
+
+    v1.13.0. E[M] = sigma sqrt(pi/2) Gamma(L+1/2) / (Gamma(L) Gamma(3/2))
+    1F1(-1/2; L; -a^2/2) (Constantinides et al. 1997; Aja-Fernandez & Vegas-Sanchez-
+    Ferrero 2016). L may be non-integer: with GRAPPA the effective L is a fit
+    parameter, not the number of coil elements. Floor at a = 0:
+    sqrt(2) Gamma(L+1/2)/Gamma(L): 1.253 (L=1), 1.880 (2), 2.350 (3)."""
+    if L == 1:
+        return _rician_mean(a)
+    from scipy.special import hyp1f1, gammaln
+    a = np.asarray(a, dtype=np.float64)
+    coef = np.exp(gammaln(L + 0.5) - gammaln(L) - gammaln(1.5))
+    return np.sqrt(np.pi / 2) * coef * hyp1f1(-0.5, L, -a * a / 2.0)
+
+
+def _ncchi_floor(L=1):
+    """E[M]/sigma at A = 0: the floor below which the inversion returns 0."""
+    return float(np.sqrt(np.pi / 2)) if L == 1 else float(_ncchi_mean(0.0, L))
+
+
 _RICIAN_A_GRID = np.linspace(0.0, 60.0, 120001)
-_RICIAN_M_GRID = None
+_NCCHI_M_GRID = {}                     # L -> E[M]/sigma on _RICIAN_A_GRID, built on first use
 
 
-def _rician_mean_inverse(r):
-    """A/sigma from the Rician mean r = E[M]/sigma (monotone, r >= sqrt(pi/2)).
-    Table up to A = 60 sigma; above it E[M]^2 = A^2 + sigma^2 to < 1e-5 relative."""
-    global _RICIAN_M_GRID
-    if _RICIAN_M_GRID is None:
-        _RICIAN_M_GRID = _rician_mean(_RICIAN_A_GRID)
+def _rician_mean_inverse(r, L=1):
+    """A/sigma from the mean r = E[M]/sigma of an L-channel magnitude (monotone,
+    r >= the floor `_ncchi_floor(L)`; L = 1: Rician, r >= sqrt(pi/2)).
+    Table up to A = 60 sigma; above it E[M]^2 = A^2 + (2L - 1) sigma^2 to < 1e-6
+    relative (measured: 1e-7 at A = 60 for L = 1..4.5)."""
+    key = float(L)
+    if key not in _NCCHI_M_GRID:
+        _NCCHI_M_GRID[key] = _ncchi_mean(_RICIAN_A_GRID, L)
+    grid = _NCCHI_M_GRID[key]
     r = np.asarray(r, dtype=np.float64)
-    a = np.interp(r, _RICIAN_M_GRID, _RICIAN_A_GRID)
-    hi = r > _RICIAN_M_GRID[-1]
+    a = np.interp(r, grid, _RICIAN_A_GRID)
+    hi = r > grid[-1]
     if np.any(hi):
-        a = np.where(hi, np.sqrt(np.maximum(r * r - 1.0, 0.0)), a)
+        a = np.where(hi, np.sqrt(np.maximum(r * r - (2.0 * key - 1.0), 0.0)), a)
     return a
 
 
@@ -1810,6 +1837,15 @@ class DBSI_Adaptive:
         The single non-restricted centroid of the 2-ISO fallback (single-shell
         protocols). Default 1.5e-3 with the default thresholds; required for a
         2-ISO fit with other thresholds.
+    noise_channels : float
+        EFFECTIVE number of receiver channels L of the magnitude noise (v1.13.0),
+        used by the noise-floor correction. 1 (default) = Rician: adaptive-combine
+        or SENSE reconstructions, and every fit before v1.13.0. Sum-of-squares
+        combination (common with GRAPPA) gives a non-central chi floor with L > 1.
+        L is NOT the number of coil elements: correlated channels and GRAPPA make
+        the effective L much smaller (typically 1-4 for a 32-channel coil), and
+        it may be non-integer. Estimate it from the data, e.g. from the high-b
+        floor of pure CSF against the noise map. Fixed by a protocol calibration.
 
     """
 
@@ -1843,7 +1879,10 @@ class DBSI_Adaptive:
                  crossing_dir_refine=_DEFAULT_CROSSING_DIR_REFINE,
                  two_vs_one_threshold=_DEFAULT_TWO_VS_ONE_THRESHOLD,
                  iso_thresholds=(THRESH_RES, THRESH_WAT), iso_centroids=None,
-                 iso_centroid_nrf=None):
+                 iso_centroid_nrf=None, noise_channels=1):
+        if not (np.isfinite(noise_channels) and noise_channels >= 1):
+            raise ValueError(f'noise_channels must be >= 1 (1 = Rician), got {noise_channels!r}')
+        self.noise_channels = 1 if noise_channels == 1 else float(noise_channels)
         self.n_iso = n_iso
         self.lambda_aniso = lambda_aniso
         self.lambda_iso = lambda_iso
@@ -1963,7 +2002,9 @@ class DBSI_Adaptive:
                        iso_thresholds=tuple(mo.get('iso_thresholds') or (THRESH_RES, THRESH_WAT)),
                        iso_centroids=tuple(mo.get('iso_centroids') or _ISO_RESOLVE_D_3ISO),
                        iso_centroid_nrf=(mo['iso_centroid_nrf'] if 'iso_centroid_nrf' in mo
-                                         else _ISO_RESOLVE_D_2ISO[1]))
+                                         else _ISO_RESOLVE_D_2ISO[1]),
+                       # v1.13.0; a calibration written before was Rician (L = 1)
+                       noise_channels=float(mo.get('noise_channels', 1.0)))
         conflitti = sorted(set(overrides) & set(fissati))
         if conflitti:
             raise ValueError(f'{conflitti} are fixed by the protocol calibration: '
@@ -2314,11 +2355,23 @@ class DBSI_Adaptive:
         # Kept for comparison only: 'clamp', 'signed' (clamp without the
         # truncation), 'sigma2' = sqrt(S^2 - sigma^2) (high-SNR first moment,
         # DESIGNER), 'pi2' = sqrt(S^2 - pi/2 sigma^2) (exact only at A = 0).
+        # v1.13.0: `noise_channels` = L, the effective number of receiver channels
+        # of a sum-of-squares magnitude (non-central chi). L = 1 (default) is the
+        # Rician case and leaves every line below exactly as in v1.12.0. With L > 1
+        # the floor is higher (2.35 sigma at L = 3 vs 1.25) and a Rician inversion
+        # leaves it in the signal; on the LSP scheme (b to 7500) that raised RF by
+        # +0.05 and lowered HF by up to 0.2 at SNR 50 (simulation 2026-12-04).
+        _L = self.noise_channels
         _sub = {'clamp': 2.0, 'signed': 2.0, 'sigma2': 1.0, 'pi2': np.pi / 2,
                 'first_moment': np.pi / 2}.get(_rician_correction)
         if _sub is None:
             raise ValueError("_rician_correction: 'clamp', 'signed', 'sigma2', 'pi2' or "
                              f"'first_moment', not {_rician_correction!r}")
+        if _L != 1:
+            if _rician_correction != 'first_moment':
+                raise ValueError(f"noise_channels={_L:g} is implemented for the "
+                                 f"'first_moment' correction only (the default)")
+            _sub = _ncchi_floor(_L) ** 2
         # same expression as up to v1.11.1, so 'clamp' reproduces those fits bit for bit
         noise_floor = (_sub * sigma_map[xs, ys, zs] ** 2)[:, None]
         masked_sq = data[xs, ys, zs].astype(np.float64)**2
@@ -2329,7 +2382,7 @@ class DBSI_Adaptive:
         if _rician_correction == 'first_moment':
             _sig_v = sigma_map[xs, ys, zs].astype(np.float64)[:, None]
             _r = np.sqrt(masked_sq) / _sig_v
-            corrected = np.where(valid_mask, _rician_mean_inverse(_r) * _sig_v,
+            corrected = np.where(valid_mask, _rician_mean_inverse(_r, _L) * _sig_v,
                                  0.0).astype(np.float32)
             del _r, _sig_v
         if _rician_correction == 'signed':
@@ -2376,6 +2429,9 @@ class DBSI_Adaptive:
             n_volumes=int(masked_sq.shape[1]),
         )
         self.rician_clamp_['correction'] = _rician_correction
+        self.rician_clamp_['noise_channels'] = float(_L)
+        self.rician_clamp_['floor_over_sigma'] = (_ncchi_floor(_L) if _rician_correction
+                                                  == 'first_moment' else None)
         self.rician_correction_ = _rician_correction
         # Which signal Stage C (mono-fiber VARPRO) sees: 'corrected' = data_corr
         # (default since v1.12.0), 'raw' = the input as given (v1.11.1 and before,
@@ -2392,7 +2448,9 @@ class DBSI_Adaptive:
             print(f"   [WARNING] the protocol calibration was computed with the "
                   f"'{_pc_corr}' Rician correction, this fit uses '{_rician_correction}'. "
                   f"Recalibrate the protocol for full consistency.")
-        print(f"   Rician correction '{_rician_correction}': "
+        print(f"   Rician correction '{_rician_correction}'"
+              + (f" for a {_L:g}-channel sum-of-squares magnitude (floor "
+                 f"{_ncchi_floor(_L):.3f} sigma)" if _L != 1 else "") + ": "
               f"{100*self.rician_clamp_['fraction_of_measurements']:.2f}% "
               f"of measurements truncated to exactly 0 "
               f"({100*self.rician_clamp_['fraction_of_voxels_any']:.1f}% of voxels "
@@ -3201,6 +3259,7 @@ class DBSI_Adaptive:
                          crossing_ff_kappa=float(_kappa),
                          crossing_dir_refine=bool(self.crossing_dir_refine),
                          iso_thresholds=[float(x) for x in self.iso_thresholds],
+                         noise_channels=float(self.noise_channels),
                          iso_centroids_stage_d=[float(x) for x in self._stage_d_centroids(use_3iso)],
                          two_vs_one_threshold=(None if self.two_vs_one_threshold is None
                                                else float(self.two_vs_one_threshold))),
@@ -3346,7 +3405,8 @@ class DBSI_Adaptive:
                        iso_thresholds=list(self.iso_thresholds),
                        iso_centroids=list(self.iso_centroids),
                        iso_centroid_nrf=self.iso_centroid_nrf,
-                       rician_correction=self.rician_correction_),
+                       rician_correction=self.rician_correction_,
+                       noise_channels=float(self.noise_channels)),
         ))
 
     # ------------------------------------------------------------------

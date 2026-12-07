@@ -3,7 +3,8 @@
 **Diffusion Basis Spectrum Imaging (DBSI): adaptive implementation with Numba acceleration**
 
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![tests](https://github.com/guarnich/pyDBSI_toolbox/actions/workflows/tests.yml/badge.svg)](https://github.com/guarnich/pyDBSI_toolbox/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 DBSI decomposes the diffusion-weighted signal of each voxel into **anisotropic fiber
 compartments** (up to two populations, each with its own fraction, tensor and direction) and an
@@ -189,3 +190,12 @@ model = DBSI_Adaptive.from_calibration('P3_calibration.json')      # every acqui
 10. Aja-Fernández S, Vegas-Sánchez-Ferrero G (2016). *Statistical Analysis of Noise in MRI: Modeling,
     Filtering and Estimation.* Springer, Cham.
 
+## Contributing and support
+
+Questions, bug reports and contributions go through the
+[issue tracker](https://github.com/guarnich/pyDBSI_toolbox/issues); see
+[CONTRIBUTING.md](CONTRIBUTING.md) for what to include and how to run the tests.
+
+## License
+
+MIT; see [LICENSE](LICENSE).
